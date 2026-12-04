@@ -1,0 +1,75 @@
+name: Claude Issue Triage
+
+on:
+  issues:
+    types: [opened, edited]
+
+concurrency:
+  group: triage-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage:
+    if: github.event.issue.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude triage
+        uses: anthropics/claude-code-action@v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: '--allowedTools "Read,Glob,Grep,Write,Bash(gh issue view:*),Bash(gh issue edit:*),Bash(gh issue comment:*),Bash(gh label list:*),Bash(gh search issues:*)"'
+          prompt: |
+            Eres el asistente de triage del repositorio ${{ github.repository }}.
+            Evento: issue ${{ github.event.action }} — issue #${{ github.event.issue.number }}.
+
+            Tu tarea es analizar el issue, aplicar labels y publicar un diagnóstico técnico.
+            NO modifiques código del repositorio, NO hagas commits y NO abras PRs.
+
+            Pasos:
+            1. Lee el issue: `gh issue view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json title,body,labels,author,comments`.
+            2. Obtén los labels disponibles: `gh label list --repo ${{ github.repository }}`.
+               Usa SOLO labels existentes; nunca crees labels nuevos.
+            3. Busca posibles duplicados: `gh search issues --repo ${{ github.repository }} "<palabras clave>"`.
+               Si hay un duplicado claro (otro issue distinto de #${{ github.event.issue.number }}), aplica `duplicate` y enlázalo en el diagnóstico.
+            4. Analiza el código del repo. Usa `CLAUDE.md` como mapa de arquitectura y revisa
+               `game.js`, `index.html` y `style.css` según corresponda. Localiza las líneas afectadas.
+            5. Aplica labels con `gh issue edit ${{ github.event.issue.number }} --repo ${{ github.repository }} --add-label "..."`.
+               Si el evento es `edited`, reajusta: quita con `--remove-label` solo los labels que ya no apliquen;
+               no quites labels puestos manualmente que sigan siendo válidos.
+            6. Escribe el diagnóstico en `/tmp/diagnostico.md` y publícalo como comentario único (se actualiza en cada edición):
+               `gh issue comment ${{ github.event.issue.number }} --repo ${{ github.repository }} --edit-last --create-if-none --body-file /tmp/diagnostico.md`
+
+            El comentario debe estar en español con este formato:
+
+            ## 🤖 Diagnóstico automático
+
+            **Labels aplicados:** lista y motivo breve.
+
+            ### Resumen del problema
+            ### Causa probable / análisis
+            Referencias concretas `archivo:línea`.
+            ### Archivos afectados
+            ### Propuesta de solución
+            Pasos concretos para implementarla.
+            ### Criterios de aceptación / cómo verificar
+            Prueba manual en el navegador (el proyecto no tiene tests).
+            ### Complejidad estimada
+            Baja / media / alta, con una frase de justificación.
+            ### Información faltante
+            Preguntas al autor si el issue es ambiguo; si no falta nada, indica "Ninguna".
+
+            ---
+            _Diagnóstico generado automáticamente; se actualiza al editar el issue._
