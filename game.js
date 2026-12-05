@@ -40,6 +40,15 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+const startOverlay = document.getElementById('start-overlay');
+const startRecordsEl = document.getElementById('start-records');
+const playBtn = document.getElementById('play-btn');
+const overlayRecordsSection = document.getElementById('overlay-records-section');
+const overlayRecordsEl = document.getElementById('overlay-records');
+const recordForm = document.getElementById('record-form');
+const recordNameInput = document.getElementById('record-name');
+const recordSaveBtn = document.getElementById('record-save-btn');
+const clearRecordsBtns = document.querySelectorAll('.clear-records-btn');
 
 let gridColor, highlightColor;
 
@@ -51,6 +60,146 @@ function readThemeColors() {
 readThemeColors();
 
 let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let bestClearThisGame = 0;
+
+// ---- Records (localStorage) ----
+const RECORDS_KEY = 'tetris.records';
+const MAX_RECORDS = 5;
+
+function emptyRecords() {
+  return { top: [], bestCombo: 0, maxLines: 0 };
+}
+
+function loadRecords() {
+  try {
+    const data = JSON.parse(localStorage.getItem(RECORDS_KEY));
+    if (!data || typeof data !== 'object') return emptyRecords();
+    const top = Array.isArray(data.top)
+      ? data.top
+          .filter(r => r && typeof r === 'object' && Number.isFinite(r.score))
+          .map(r => ({
+            name: String(r.name ?? '').slice(0, 12),
+            score: r.score,
+            lines: Number.isFinite(r.lines) ? r.lines : 0,
+            date: String(r.date ?? ''),
+          }))
+          .sort((a, b) => b.score - a.score)
+          .slice(0, MAX_RECORDS)
+      : [];
+    return {
+      top,
+      bestCombo: Number.isFinite(data.bestCombo) ? data.bestCombo : 0,
+      maxLines: Number.isFinite(data.maxLines) ? data.maxLines : 0,
+    };
+  } catch {
+    return emptyRecords();
+  }
+}
+
+function saveRecords(records) {
+  try {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
+  } catch {
+    // Almacenamiento no disponible: se ignora
+  }
+}
+
+function qualifiesForTop(records, value) {
+  if (value <= 0) return false;
+  return records.top.length < MAX_RECORDS || value > records.top[records.top.length - 1].score;
+}
+
+function formatDate(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? '' : d.toLocaleDateString('es');
+}
+
+// Construye la tabla con DOM + textContent (nunca innerHTML: los nombres son entrada del usuario)
+function renderRecords(container, records, highlight) {
+  container.replaceChildren();
+  if (records.top.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'records-empty';
+    empty.textContent = 'Sin records todavía';
+    container.appendChild(empty);
+  } else {
+    const table = document.createElement('table');
+    table.className = 'records-table';
+    const headRow = table.createTHead().insertRow();
+    for (const h of ['#', 'Nombre', 'Puntos', 'Líneas', 'Fecha']) {
+      const th = document.createElement('th');
+      th.textContent = h;
+      headRow.appendChild(th);
+    }
+    const body = table.createTBody();
+    records.top.forEach((r, i) => {
+      const row = body.insertRow();
+      if (r === highlight) row.className = 'record-new';
+      for (const v of [i + 1, r.name, r.score.toLocaleString(), r.lines, formatDate(r.date)]) {
+        row.insertCell().textContent = v;
+      }
+    });
+    container.appendChild(table);
+  }
+  const stats = document.createElement('p');
+  stats.className = 'records-stats';
+  stats.textContent = `Mejor combo: ${records.bestCombo} líneas · Máx. líneas: ${records.maxLines}`;
+  container.appendChild(stats);
+}
+
+function showStartScreen() {
+  renderRecords(startRecordsEl, loadRecords());
+  startOverlay.classList.remove('hidden');
+  playBtn.focus();
+}
+
+function showGameOverRecords() {
+  const records = loadRecords();
+  records.bestCombo = Math.max(records.bestCombo, bestClearThisGame);
+  records.maxLines = Math.max(records.maxLines, lines);
+  saveRecords(records);
+  const qualifies = qualifiesForTop(records, score);
+  recordForm.hidden = !qualifies;
+  recordNameInput.value = '';
+  renderRecords(overlayRecordsEl, records);
+  overlayRecordsSection.hidden = false;
+  if (qualifies) recordNameInput.focus();
+}
+
+function saveCurrentRecord() {
+  if (recordForm.hidden) return;
+  const records = loadRecords();
+  const entry = {
+    name: recordNameInput.value.trim().slice(0, 12) || 'Anónimo',
+    score,
+    lines,
+    date: new Date().toISOString(),
+  };
+  records.top.push(entry);
+  records.top.sort((a, b) => b.score - a.score);
+  records.top = records.top.slice(0, MAX_RECORDS);
+  saveRecords(records);
+  recordForm.hidden = true;
+  recordNameInput.blur();
+  renderRecords(overlayRecordsEl, records, entry);
+}
+
+function clearRecords() {
+  if (!confirm('¿Seguro que quieres borrar todos los records?')) return;
+  try {
+    localStorage.removeItem(RECORDS_KEY);
+  } catch {
+    // Almacenamiento no disponible: se ignora
+  }
+  const records = emptyRecords();
+  renderRecords(startRecordsEl, records);
+  renderRecords(overlayRecordsEl, records);
+  // En game over, la partida actual puede entrar ahora en la tabla vacía
+  if (gameOver && !overlayRecordsSection.hidden && recordForm.hidden && qualifiesForTop(records, score)) {
+    recordForm.hidden = false;
+    recordNameInput.value = '';
+  }
+}
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -115,6 +264,7 @@ function clearLines() {
   }
   if (cleared) {
     lines += cleared;
+    if (cleared > bestClearThisGame) bestClearThisGame = cleared;
     score += (LINE_SCORES[cleared] || 0) * level;
     level = Math.floor(lines / 10) + 1;
     dropInterval = Math.max(100, 1000 - (level - 1) * 90);
@@ -234,6 +384,7 @@ function endGame() {
   overlayTitle.textContent = 'GAME OVER';
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()}`;
   overlay.classList.remove('hidden');
+  showGameOverRecords();
 }
 
 function togglePause() {
@@ -273,6 +424,8 @@ function init() {
   level = 1;
   paused = false;
   gameOver = false;
+  bestClearThisGame = 0;
+  overlayRecordsSection.hidden = true;
   dropInterval = 1000;
   dropAccum = 0;
   lastTime = performance.now();
@@ -285,6 +438,8 @@ function init() {
 }
 
 document.addEventListener('keydown', e => {
+  // Mientras se escribe el nombre, o antes de la primera partida, no hay teclas de juego
+  if (e.target === recordNameInput || !current) return;
   if (e.code === 'KeyP') { togglePause(); return; }
   if (paused || gameOver) return;
   switch (e.code) {
@@ -311,6 +466,29 @@ document.addEventListener('keydown', e => {
 
 restartBtn.addEventListener('click', init);
 
+playBtn.addEventListener('click', () => {
+  startOverlay.classList.add('hidden');
+  playBtn.blur();
+  init();
+});
+
+recordSaveBtn.addEventListener('click', saveCurrentRecord);
+recordNameInput.addEventListener('keydown', e => {
+  // Evitar que una tecla de juego mantenida al perder escriba en el campo
+  if (e.repeat) {
+    e.preventDefault();
+    return;
+  }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveCurrentRecord();
+  }
+});
+clearRecordsBtns.forEach(btn => btn.addEventListener('click', () => {
+  clearRecords();
+  btn.blur();
+}));
+
 themeToggle.addEventListener('click', () => {
   const light = document.documentElement.dataset.theme !== 'light';
   if (light) document.documentElement.dataset.theme = 'light';
@@ -318,10 +496,12 @@ themeToggle.addEventListener('click', () => {
   themeToggle.setAttribute('aria-checked', String(light));
   readThemeColors();
   // Repintar de inmediato (el loop está detenido en pausa / game over)
-  draw();
-  drawNext();
+  if (current) {
+    draw();
+    drawNext();
+  }
   // Evitar que Space/Enter vuelvan a activar el botón
   themeToggle.blur();
 });
 
-init();
+showStartScreen();
