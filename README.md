@@ -42,6 +42,7 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
 - **Sistema de puntuación** clásico de Tetris (100 / 300 / 500 / 800 multiplicado por nivel).
 - **Niveles** que aumentan cada 10 líneas y aceleran la caída.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Tabla de records local**: pantalla de inicio con el top 5, mejor combo (más líneas en una sola jugada) y máximo de líneas en una partida. Si tu puntuación entra en el top 5, al terminar puedes guardar tu nombre (máx. 12 caracteres). Se guarda en `localStorage` (clave `tetris.records`) y se puede borrar con **Borrar records**.
 - **Modo claro / oscuro**: interruptor en la esquina superior derecha (por defecto, oscuro).
 
 ---
@@ -99,7 +100,8 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay para los estados **PAUSA** y **GAME OVER** (este último con la tabla de records y el campo para el nombre).
+- Un overlay de inicio con la tabla de records y el botón **Jugar**.
 
 ### 2. `style.css`
 
@@ -122,6 +124,8 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+showStartScreen()                   → tabla de records + botón Jugar
+        ↓ (clic en Jugar)
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -137,7 +141,7 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**, que actualiza los records (mejor combo y máximo de líneas) y, si la puntuación entra en el top 5, pide el nombre del jugador.
 
 ---
 

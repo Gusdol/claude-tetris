@@ -52,7 +52,25 @@
         <div class="overlay-box">
           <p id="overlay-title">GAME OVER</p>
           <p id="overlay-score"></p>
+          <div id="overlay-records-section" class="records-section" hidden>
+            <div id="record-form" class="record-form" hidden>
+              <label for="record-name">¡Nuevo record! Tu nombre:</label>
+              <input id="record-name" type="text" maxlength="12" autocomplete="off" spellcheck="false" />
+              <button id="record-save-btn" type="button">Guardar</button>
+            </div>
+            <div id="overlay-records" class="records"></div>
+            <button type="button" class="clear-records-btn">Borrar records</button>
+          </div>
           <button id="restart-btn">Reiniciar</button>
+        </div>
+      </div>
+
+      <div id="start-overlay" class="overlay hidden">
+        <div class="overlay-box">
+          <p class="start-title">RECORDS</p>
+          <div id="start-records" class="records"></div>
+          <button id="play-btn" type="button">Jugar</button>
+          <button type="button" class="clear-records-btn">Borrar records</button>
         </div>
       </div>
     </div>
