@@ -20,7 +20,7 @@ Three files, no modules. `index.html` loads `style.css` and a single `<script sr
 - **Input** is one `keydown` listener. `KeyP` toggles pause and is handled before the pause/game-over guard; all other keys are ignored while paused or game over. Movement and rotation are checked with `collide()` before applying. Hard drop and soft drop call the same lock path as the loop.
 - **Rotation** (`tryRotate`) rotates the matrix clockwise via `rotateCW` and tries horizontal kicks `[0, -1, 1, -2, 2]`; the first non-colliding position wins, otherwise the rotation is discarded.
 - **Ghost piece** is computed by `ghostY()` on every draw and drawn with low alpha. It is not stored.
-- **Rendering**: two canvases. `#board` (300×600) is the playfield, drawn with `BLOCK`-sized cells; `#next-canvas` (120×120) shows the next piece with its own block size (30) in `drawNext()`.
+- **Rendering**: two canvases. `#board` (300×600) is the playfield, drawn with `BLOCK`-sized cells; `#next-canvas` (120×120) shows the next piece with its own block size (30) in `drawNext()`. Both go through `drawBlock()`, which delegates to `currentSkin.drawBlock` using `currentSkin.colors`. `SKINS` (`retro`, `neon`, `pastel`, `pixel`) each define `colors`, optional `bg`/`grid` (`null` = use the CSS theme vars) and `drawBlock`; `fillSkinBg()` paints the skin background on both canvases. The active skin is chosen with `#skin-select` and persisted in `localStorage` under `tetris.skin`.
 - **Game over / pause UI**: a single `#overlay` element is shown/hidden by toggling the `hidden` class and its title/score text is set from JS. `init()` resets everything and is also the restart button handler.
 
 ## Coupling to keep in mind
